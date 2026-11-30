@@ -1,10 +1,7 @@
 {
   "buildCommand": "npm run build",
   "framework": null,
-  "functions": {
-    "server.ts": {
-      "includeFiles": "dist/**",
-      "maxDuration": 30
-    }
-  }
+  "rewrites": [
+    { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
+  ]
 }
