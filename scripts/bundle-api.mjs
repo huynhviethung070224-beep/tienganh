@@ -8,7 +8,7 @@ await build({
   bundle: true,
   platform: "node",
   format: "esm",
-  outfile: "api/[...path].js",
+  outfile: "api/index.js",
   define: {
     "process.env.GOC_TU_SCHEMA": JSON.stringify(schema),
   },

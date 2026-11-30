@@ -560,8 +560,6 @@ export function seedEmpty() {
     goal: "Đặt câu",
   });
   console.log("Lớp trống đã sẵn sàng.");
-  console.log("Bin / Bin123456");
-  console.log("Thỏ / Tho123456");
 }
 
 export function seedIfEmpty() {
