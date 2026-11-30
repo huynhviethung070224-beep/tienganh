@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,14 +22,27 @@ export function initDb(filename: string) {
   database = new DatabaseSync(filename);
   database.exec("PRAGMA foreign_keys = ON");
   database.exec("PRAGMA busy_timeout = 4000");
-  const schema = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "schema.sql"), "utf8");
-  database.exec(schema);
+  database.exec(loadSchema());
   return database;
 }
 
 export function getDb() {
   if (!database) throw new Error("Cơ sở dữ liệu chưa được mở.");
   return database;
+}
+
+function loadSchema() {
+  const embedded = process.env.GOC_TU_SCHEMA;
+  if (embedded && embedded.includes("CREATE TABLE")) return embedded;
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    join(here, "schema.sql"),
+    join(here, "../server/schema.sql"),
+    join(process.cwd(), "server/schema.sql"),
+  ];
+  const found = candidates.find((path) => existsSync(path));
+  if (!found) throw new Error("Không thấy schema.sql");
+  return readFileSync(found, "utf8");
 }
 
 function args(params: Array<string | number | null | undefined>) {
