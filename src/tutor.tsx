@@ -273,28 +273,129 @@ function blank(item: DraftItem): DraftItem {
   return { id: item.id, lemma: item.lemma || "", meaningVi: item.meaningVi || "", exampleEn: item.exampleEn || "", note: item.note || "", warnings: item.warnings || [] };
 }
 
+type VocabWord = { id: number; lemma: string; pos: string; meaningVi: string; exampleEn: string; level: string; topic: string };
+
+const numberFormat = new Intl.NumberFormat("vi-VN");
+
+function VocabPicker({ picked, onToggle }: { picked: VocabWord[]; onToggle: (word: VocabWord) => void }) {
+  const [level, setLevel] = useState("");
+  const [topic, setTopic] = useState("");
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  const [info, setInfo] = useState<any>(null);
+  const [words, setWords] = useState<VocabWord[]>([]);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(q.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+  useEffect(() => {
+    let stop = false;
+    const path = `/api/tutor/vocab?level=${encodeURIComponent(level)}&topic=${encodeURIComponent(topic)}&q=${encodeURIComponent(query)}&offset=0&limit=30`;
+    api<any>(path)
+      .then((next) => {
+        if (stop) return;
+        setInfo(next);
+        setWords(next.words);
+        setTotal(next.total);
+        setError("");
+      })
+      .catch((err: ApiError) => {
+        if (!stop) setError(err.message);
+      });
+    return () => { stop = true; };
+  }, [level, topic, query]);
+  async function more() {
+    const next = await api<any>(`/api/tutor/vocab?level=${encodeURIComponent(level)}&topic=${encodeURIComponent(topic)}&q=${encodeURIComponent(query)}&offset=${words.length}&limit=30`);
+    setWords([...words, ...next.words]);
+    setTotal(next.total);
+  }
+  const levels = ["", "B1", "B2", "C1", "C2"];
+  return (
+    <section className="stack">
+      <h2>Kho {info ? numberFormat.format(info.bankTotal) : "50.000"} từ</h2>
+      <p className="help">B1 là nhóm dễ hơn. C2 là từ ít gặp. Nghĩa lấy từ Wiktionary tiếng Việt. Chọn từ rồi cho vào bài. Thỏ chỉ thấy từ sau khi bài được giao.</p>
+      <input className="input" placeholder="Tìm từ hoặc nghĩa, ví dụ apple hoặc táo" value={q} onChange={(event) => setQ(event.target.value)} />
+      <div className="filters">
+        {levels.map((item) => (
+          <button key={item || "all"} type="button" className="filter-chip" aria-pressed={level === item} onClick={() => setLevel(item)}>
+            {item || "Mọi cấp"}
+          </button>
+        ))}
+      </div>
+      <select className="select" value={topic} onChange={(event) => setTopic(event.target.value)}>
+        <option value="">Mọi chủ đề</option>
+        {(info?.topics || []).map((item: { topic: string; count: number }) => (
+          <option key={item.topic} value={item.topic}>{item.topic === "Khác" ? "Chủ đề khác" : item.topic} · {numberFormat.format(item.count)}</option>
+        ))}
+      </select>
+      {error ? <p className="error-text">{error}</p> : null}
+      <p className="muted">{numberFormat.format(total)} từ</p>
+      <div className="list">
+        {words.map((word) => (
+          <label key={word.id} className="card stack">
+            <span className="spread">
+              <span><input type="checkbox" checked={picked.some((item) => item.id === word.id)} onChange={() => onToggle(word)} /> <strong>{word.lemma}</strong> <span className="muted">{word.pos}</span></span>
+              <span className="chip">{word.level}</span>
+            </span>
+            <span>{word.meaningVi}</span>
+            <span className="muted">{word.topic === "Khác" ? "Chủ đề khác" : word.topic}{word.exampleEn ? ` · ${word.exampleEn}` : ""}</span>
+          </label>
+        ))}
+      </div>
+      {words.length < total ? <button className="btn btn-secondary" onClick={more}>Xem thêm</button> : null}
+    </section>
+  );
+}
+
 export function Bank() {
   const [data, setData] = useState<any>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  const [vocabPicked, setVocabPicked] = useState<VocabWord[]>([]);
+  const [notice, setNotice] = useState("");
   const navigate = useNavigate();
   useEffect(() => { api("/api/tutor/bank").then(setData); }, []);
   if (!data) return <Loading />;
+  function toggleVocab(word: VocabWord) {
+    setNotice("");
+    setVocabPicked((current) => {
+      if (current.some((item) => item.id === word.id)) return current.filter((item) => item.id !== word.id);
+      if (current.length >= 30) {
+        setNotice("Một bài chọn tối đa 30 từ.");
+        return current;
+      }
+      return [...current, word];
+    });
+  }
   async function assignPicked() {
     const draft = await api<Editor>("/api/tutor/lessons", { method: "POST", body: "{}" });
     const senses = data.collections.flatMap((collection: any) => collection.senses).filter((sense: any) => picked.includes(sense.id));
+    const oneTopic = new Set(vocabPicked.map((word) => word.topic));
+    const oneLevel = new Set(vocabPicked.map((word) => word.level));
+    const title = vocabPicked.length && oneTopic.size === 1
+      ? `${oneLevel.size === 1 ? `${vocabPicked[0].level} · ` : ""}${vocabPicked[0].topic === "Khác" ? "Chủ đề khác" : vocabPicked[0].topic}`
+      : draft.lesson.title;
     await api(`/api/tutor/lessons/${draft.lesson.id}`, {
       method: "PATCH",
       body: JSON.stringify({
         version: draft.lesson.version,
-        title: draft.lesson.title,
-        items: senses.map((sense: any) => ({ lemma: sense.lemma, meaningVi: sense.meaningVi, exampleEn: sense.exampleEn, senseId: sense.id })),
+        title,
+        items: [
+          ...senses.map((sense: any) => ({ lemma: sense.lemma, meaningVi: sense.meaningVi, exampleEn: sense.exampleEn, senseId: sense.id })),
+          ...vocabPicked.map((word) => ({ lemma: word.lemma, pos: word.pos, meaningVi: word.meaningVi, exampleEn: word.exampleEn, note: `${word.level} · ${word.topic}` })),
+        ],
       }),
     });
     navigate(`/kem/giao/${draft.lesson.id}`);
   }
+  const chosen = picked.length + vocabPicked.length;
   return (
     <div className="stack-lg">
-      <div className="spread"><h1>Danh sách từ</h1>{picked.length ? <button className="btn btn-primary" onClick={assignPicked}>Cho {picked.length} từ vào bài mới</button> : null}</div>
+      <div className="spread"><h1>Danh sách từ</h1>{chosen ? <button className="btn btn-primary" onClick={assignPicked}>Cho {chosen} từ vào bài mới</button> : null}</div>
+      {notice ? <p className="warn">{notice}</p> : null}
+      <VocabPicker picked={vocabPicked} onToggle={toggleVocab} />
+      <h2>Từ trong lớp</h2>
       {data.collections.map((collection: any) => (
         <section key={collection.id} className="stack">
           <h2>{collection.title}</h2>

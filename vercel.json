@@ -1,6 +1,11 @@
 {
   "buildCommand": "npm run build",
   "framework": null,
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "bank/vocab.sqlite"
+    }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }

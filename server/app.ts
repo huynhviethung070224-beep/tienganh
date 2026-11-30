@@ -31,6 +31,7 @@ import {
 } from "./learning";
 import { hashPassword, token, verifyPassword } from "./passwords";
 import { buildProgress } from "./progress";
+import { searchVocab } from "./vocabBank";
 
 type Vars = { user: Row | null; classroom: Row | null };
 const COOKIE = "goc_tu";
@@ -1384,6 +1385,19 @@ function registerTutor(app: Hono<{ Variables: Vars }>) {
       else if (other) row.warnings.push("Cùng một từ nhưng nghĩa khác. Tách thành từ riêng.");
     }
     return c.json(parsed);
+  });
+
+  app.get("/api/tutor/vocab", (c) => {
+    requireRole(c, "tutor");
+    const result = searchVocab({
+      level: c.req.query("level"),
+      topic: c.req.query("topic"),
+      q: c.req.query("q"),
+      offset: Number(c.req.query("offset") || 0),
+      limit: Number(c.req.query("limit") || 30),
+    });
+    if (!result) throw new HttpError(500, "Chưa có kho từ.");
+    return c.json(result);
   });
 
   app.get("/api/tutor/bank", (c) => {

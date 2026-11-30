@@ -253,6 +253,16 @@ p { margin: 0; }
   font-weight: 700;
 }
 .choice[aria-pressed="true"] { border-color: var(--green); background: var(--ok); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter-chip {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 4px 12px;
+  font-weight: 700;
+}
+.filter-chip[aria-pressed="true"] { background: var(--green); color: white; border-color: var(--green); }
 .feedback { border-radius: 18px; padding: 14px 16px; }
 .feedback.ok { background: var(--ok); }
 .feedback.fix { background: var(--fix); color: var(--fix-ink); }
